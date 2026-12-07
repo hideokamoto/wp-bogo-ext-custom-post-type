@@ -37,7 +37,7 @@ WordPress の多言語化プラグイン「Bogo」でカスタム投稿タイプ
 
 ### 必要なツール
 
-- Node.js 20+
+- Node.js 22.13.0+（@wordpress/env 12 の要件）
 - Composer
 - Docker (wp-env を使用する場合)
 
