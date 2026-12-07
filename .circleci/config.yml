@@ -1,0 +1,125 @@
+version: 2.1
+
+# PHPUnit on wp-env. The pipeline "ci" in hideokamoto/circleci-infra (wp_bogo_ext_custom_post_type.tf) reads this
+# file on every push, so every pull request gets these checks.
+# Same pattern as hideokamoto/algolia-bogo-extension: wp-env starts a real WordPress (tests-cli container, which
+# provides /wordpress-phpunit for tests/bootstrap.php) and composer / PHPUnit run inside it, so PHP and MySQL are
+# not installed on the host.
+
+jobs:
+  # Required status check on main (branch protection). It waits for every phpunit job in the "test" workflow,
+  # so the protection names this one job instead of the PHP / WordPress versions, and adding or changing
+  # a version below does not change the protection. A no-op job runs nothing and uses no credits.
+  # https://circleci.com/docs/guides/orchestrate/no-op-job-recipes/
+  all-tests-passed:
+    type: no-op
+
+  phpunit:
+    machine:
+      image: ubuntu-2404:current
+    resource_class: medium.gen2
+    # wp-env mounts the plugin under the name of the checked-out directory.
+    # The commands below and the npm scripts expect wp-content/plugins/wp-bogo-ext-custom-post-type.
+    working_directory: ~/wp-bogo-ext-custom-post-type
+    parameters:
+      php_version:
+        type: string
+      wp_version:
+        type: string
+    environment:
+      WP_ENV_START_TIMEOUT: "120000"
+    steps:
+      - checkout
+      - run:
+          name: Install Node.js 22 (nvm)
+          command: |
+            set -euo pipefail
+            export NVM_DIR="$HOME/.nvm"
+            if [ ! -s "$NVM_DIR/nvm.sh" ]; then
+              curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash
+            fi
+            \. "$NVM_DIR/nvm.sh"
+            nvm install 22
+            nvm alias default 22
+            nvm use 22
+            echo 'export NVM_DIR="$HOME/.nvm"' >> "$BASH_ENV"
+            echo '[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"' >> "$BASH_ENV"
+            echo 'nvm use 22 >/dev/null' >> "$BASH_ENV"
+            node -v
+            npm -v
+      # package-lock.json is not committed (.gitignore), so the cache follows package.json.
+      - restore_cache:
+          keys:
+            - v1-npm-deps-{{ checksum "package.json" }}
+            - v1-npm-deps-
+      - run:
+          name: Install Node dependencies
+          command: npm install --no-audit --no-fund
+      - save_cache:
+          key: v1-npm-deps-{{ checksum "package.json" }}
+          paths:
+            - node_modules
+      - run:
+          name: Configure wp-env override (WordPress / PHP)
+          command: |
+            set -euo pipefail
+            WP_VERSION="<< parameters.wp_version >>"
+            if [ "$WP_VERSION" = "latest" ]; then
+              WP_CORE_VALUE="null"
+            else
+              WP_CORE_VALUE="\"WordPress/WordPress#${WP_VERSION}\""
+            fi
+            cat > .wp-env.override.json \<< EOF
+            {
+              "core": ${WP_CORE_VALUE},
+              "phpVersion": "<< parameters.php_version >>"
+            }
+            EOF
+            cat .wp-env.override.json
+      - run:
+          name: Start wp-env
+          command: npx wp-env start
+      - run:
+          name: Install Composer dependencies inside wp-env
+          command: |
+            set -euo pipefail
+            npx wp-env run tests-cli --env-cwd=wp-content/plugins/wp-bogo-ext-custom-post-type \
+              composer install --no-interaction --no-progress
+      - run:
+          name: Show PHP and WordPress versions used by the tests
+          command: |
+            set -euo pipefail
+            npx wp-env run tests-cli php -v
+            npx wp-env run tests-cli wp core version
+      - run:
+          name: Run PHPUnit
+          command: |
+            set -euo pipefail
+            mkdir -p test-results/phpunit
+            npx wp-env run tests-cli --env-cwd=wp-content/plugins/wp-bogo-ext-custom-post-type \
+              vendor/bin/phpunit -c phpunit.xml.dist --log-junit test-results/phpunit/junit.xml
+      - store_test_results:
+          path: test-results
+      - run:
+          name: Stop wp-env
+          command: npx wp-env stop
+          when: always
+
+workflows:
+  # The oldest PHP the plugin declares ("Requires PHP: 7.4") on the oldest WordPress the GitHub Actions matrix
+  # tested (6.3), and the newest PHP on the latest WordPress.
+  test:
+    jobs:
+      - phpunit:
+          name: phpunit-php7.4-wp6.3
+          php_version: "7.4"
+          wp_version: "6.3"
+      - phpunit:
+          name: phpunit-php8.4-wp-latest
+          php_version: "8.4"
+          wp_version: latest
+      # Keep this list in step with every phpunit job above.
+      - all-tests-passed:
+          requires:
+            - phpunit-php7.4-wp6.3
+            - phpunit-php8.4-wp-latest

@@ -71,4 +71,4 @@ phpunit.xml
 
 # OS
 .DS_Store
-Thumbs.db
+Thumbs.db.wp-env.override.json
