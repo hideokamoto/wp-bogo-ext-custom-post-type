@@ -72,3 +72,6 @@ phpunit.xml
 # OS
 .DS_Store
 Thumbs.db
+
+# wp-env override written by .circleci/config.yml
+.wp-env.override.json

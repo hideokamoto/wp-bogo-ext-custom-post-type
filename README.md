@@ -37,7 +37,7 @@ WordPress の多言語化プラグイン「Bogo」でカスタム投稿タイプ
 
 ### 必要なツール
 
-- Node.js 20+
+- Node.js 22.13.0+（@wordpress/env 12 の要件）
 - Composer
 - Docker (wp-env を使用する場合)
 
@@ -68,10 +68,11 @@ npm run test:php
 
 ## CI/CD
 
-GitHub Actions を使用して、プッシュおよびプルリクエスト時に自動的にテストが実行されます。
+CircleCI（`.circleci/config.yml`）で、すべてのブランチへのプッシュ時に wp-env 上の PHPUnit が実行されます。
 
-- 複数の PHP バージョン（7.4、8.0、8.1、8.2）でテスト
-- 複数の WordPress バージョン（6.3、6.4、latest）でテスト
+- PHP 7.4 / WordPress 6.3 と PHP 8.4 / WordPress latest でテスト
+- 両方が通ると `all-tests-passed` が成功します（main の必須チェック）
+- 依存の更新は Renovate が PR を作り、チェックが通ると自動でマージされます
 
 ## ライセンス
 
