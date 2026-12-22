@@ -27,11 +27,24 @@ class PluginTest extends TestCase {
     }
 
     /**
-     * Test plugin initialization without Bogo
+     * Test plugin initialization registers the Bogo filter when Bogo is available
      */
-    public function test_plugin_init_without_bogo() {
-        // Bogoクラスが存在しない場合を確認
-        $this->assertFalse(class_exists('Bogo'));
+    public function test_init_registers_filter_when_bogo_is_available() {
+        if (!function_exists('bogo_localizable_post_types')) {
+            function bogo_localizable_post_types() {}
+        }
+
+        remove_all_filters('bogo_localizable_post_types');
+        update_option('bogo_cpt_support_post_types', ['book']);
+
+        bogo_cpt_support_init();
+
+        $result = apply_filters('bogo_localizable_post_types', ['post', 'page']);
+
+        delete_option('bogo_cpt_support_post_types');
+        remove_all_filters('bogo_localizable_post_types');
+
+        $this->assertContains('book', $result);
     }
 
     /**
